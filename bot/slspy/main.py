@@ -1,5 +1,6 @@
 """
 ERP Bot — asosiy ishga tushirish fayli.
+Polling (local/Replit) va Webhook (Hugging Face Spaces) rejimlarini qo'llab-quvvatlaydi.
 """
 import asyncio
 import logging
@@ -10,6 +11,7 @@ from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
 from aiogram.fsm.storage.memory import MemoryStorage
+from aiogram.webhook.aiohttp_server import SimpleRequestHandler, setup_application
 
 from erp_bot.config import config
 from erp_bot.database.engine import init_db
@@ -19,23 +21,9 @@ from erp_bot.middlewares import DbSessionMiddleware, UserMiddleware
 
 logger = logging.getLogger(__name__)
 
-
-async def health_server() -> None:
-    """Replit deployment health check uchun oddiy HTTP server."""
-    port = int(os.getenv("PORT", "8443"))
-
-    async def healthz(request):
-        return web.Response(text="ok")
-
-    app = web.Application()
-    app.router.add_get("/healthz", healthz)
-    app.router.add_get("/", healthz)
-
-    runner = web.AppRunner(app)
-    await runner.setup()
-    site = web.TCPSite(runner, "0.0.0.0", port)
-    await site.start()
-    logger.info(f"Health server started on port {port}")
+WEBHOOK_PATH = "/webhook"
+WEBHOOK_URL = os.getenv("WEBHOOK_URL", "").rstrip("/")
+PORT = int(os.getenv("PORT", "7860"))
 
 
 async def main() -> None:
@@ -45,7 +33,7 @@ async def main() -> None:
     )
 
     if not config.BOT_TOKEN:
-        raise ValueError("BOT_TOKEN ko'rsatilmagan!")
+        raise ValueError("TELEGRAM_BOT_TOKEN ko'rsatilmagan!")
 
     logger.info("Initializing database...")
     await init_db()
@@ -64,25 +52,62 @@ async def main() -> None:
         default=DefaultBotProperties(parse_mode=ParseMode.HTML),
     )
 
-    await bot.delete_webhook(drop_pending_updates=True)
-
     storage = MemoryStorage()
     dp = Dispatcher(storage=storage)
-
     dp.update.middleware(DbSessionMiddleware())
     dp.update.middleware(UserMiddleware())
-
     register_all_handlers(dp)
 
-    # Health server va bot polling ni parallel ishlatamiz
-    await health_server()
-
     logger.info(f"Bot ishga tushdi. Adminlar: {config.ADMIN_IDS}")
-    try:
-        await dp.start_polling(bot, allowed_updates=dp.resolve_used_update_types())
-    finally:
-        await bot.session.close()
-        logger.info("Bot to'xtatildi.")
+
+    if WEBHOOK_URL:
+        # ── Webhook rejimi (Hugging Face Spaces, Railway, Render...) ──
+        full_webhook_url = f"{WEBHOOK_URL}{WEBHOOK_PATH}"
+        logger.info(f"Webhook rejimi: {full_webhook_url}")
+
+        await bot.delete_webhook(drop_pending_updates=True)
+        await bot.set_webhook(full_webhook_url)
+
+        app = web.Application()
+
+        async def healthz(request):
+            return web.Response(text="ok")
+
+        app.router.add_get("/healthz", healthz)
+        app.router.add_get("/", healthz)
+
+        SimpleRequestHandler(dispatcher=dp, bot=bot).register(app, path=WEBHOOK_PATH)
+        setup_application(app, dp, bot=bot)
+
+        runner = web.AppRunner(app)
+        await runner.setup()
+        site = web.TCPSite(runner, "0.0.0.0", PORT)
+        await site.start()
+        logger.info(f"Webhook server port {PORT} da ishlamoqda")
+
+        # Dastur ishlashda davom etsin
+        await asyncio.Event().wait()
+
+    else:
+        # ── Polling rejimi (Replit, local) ──
+        logger.info(f"Polling rejimi, health server port {PORT}")
+
+        async def healthz(request):
+            return web.Response(text="ok")
+
+        health_app = web.Application()
+        health_app.router.add_get("/healthz", healthz)
+        health_app.router.add_get("/", healthz)
+        runner = web.AppRunner(health_app)
+        await runner.setup()
+        await web.TCPSite(runner, "0.0.0.0", PORT).start()
+
+        await bot.delete_webhook(drop_pending_updates=True)
+        try:
+            await dp.start_polling(bot, allowed_updates=dp.resolve_used_update_types())
+        finally:
+            await bot.session.close()
+            logger.info("Bot to'xtatildi.")
 
 
 if __name__ == "__main__":
