@@ -1,0 +1,31 @@
+kind = "web"
+previewPath = "/"
+title = "Mahsulot Import"
+version = "1.0.0"
+id = "artifacts/product-importer"
+router = "path"
+
+[[integratedSkills]]
+name = "react-vite"
+version = "1.0.0"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 21970
+
+[services.development]
+run = "pnpm --filter @workspace/product-importer run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/product-importer", "run", "build" ]
+publicDir = "artifacts/product-importer/dist/public"
+serve = "static"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "21970"
+BASE_PATH = "/"
