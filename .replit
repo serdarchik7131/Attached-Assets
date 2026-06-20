@@ -1,4 +1,4 @@
-modules = ["nodejs-24"]
+modules = ["nodejs-24", "python-3.11"]
 
 [deployment]
 router = "application"
@@ -10,6 +10,26 @@ env = { "CI" = "true" }
 
 [workflows]
 runButton = "Project"
+
+[[workflows.workflow]]
+name = "Project"
+mode = "parallel"
+author = "agent"
+
+[[workflows.workflow.tasks]]
+task = "workflow.run"
+args = "Telegram Bot"
+
+[[workflows.workflow]]
+name = "Telegram Bot"
+author = "agent"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "cd bot/slspy && python main.py"
+
+[workflows.workflow.metadata]
+outputType = "console"
 
 [agent]
 stack = "PNPM_WORKSPACE"
@@ -28,5 +48,15 @@ localPort = 8081
 externalPort = 80
 
 [[ports]]
+localPort = 8443
+externalPort = 3001
+
+[[ports]]
 localPort = 21970
 externalPort = 3000
+
+[userenv]
+
+[userenv.shared]
+ADMIN_IDS = "8314487258"
+MIN_ORDER_TOTAL = "0"

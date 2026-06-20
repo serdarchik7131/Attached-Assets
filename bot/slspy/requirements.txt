@@ -1,0 +1,6 @@
+aiogram
+pandas
+openpyxl
+SQLAlchemy
+python-dotenv
+aiosqlite
