@@ -191,8 +191,6 @@ async def cb_cart_increase(call: CallbackQuery, session, db_user: User):
     current_qty = cart_item.quantity if cart_item else 0
 
     new_qty = current_qty + 1
-    if current_qty == 0 and new_qty < product.min_order_qty:
-        new_qty = product.min_order_qty
 
     await cart_repo.set_quantity(db_user.id, prod_id, new_qty)
     discount = await promo_repo.get_active_discount_for_product(prod_id)
@@ -215,7 +213,7 @@ async def cb_cart_decrease(call: CallbackQuery, session, db_user: User):
     product = await prod_repo.get_by_id(prod_id)
     cart_item = await cart_repo.get_item(db_user.id, prod_id)
     if not cart_item:
-        await call.answer("Savatchada yo'q", show_alert=True)
+        await call.answer("0️⃣ Miqdor allaqachon 0 ta", show_alert=False)
         return
 
     new_qty = max(0, cart_item.quantity - 1)

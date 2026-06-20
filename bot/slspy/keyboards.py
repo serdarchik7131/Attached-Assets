@@ -60,15 +60,12 @@ def kb_categories(categories: list) -> InlineKeyboardMarkup:
 
 def kb_product_card(product, qty_in_cart: int = 0, discount_pct: float | None = None) -> InlineKeyboardMarkup:
     b = InlineKeyboardBuilder()
-    if qty_in_cart > 0:
-        b.row(
-            InlineKeyboardButton(text="➖", callback_data=f"cart_dec:{product.id}"),
-            InlineKeyboardButton(text=f"🛒 {qty_in_cart} ta", callback_data=f"cart_info:{product.id}"),
-            InlineKeyboardButton(text="➕", callback_data=f"cart_inc:{product.id}"),
-        )
-    else:
-        label = "🔥 Aksiyada — Savatga qo'shish" if discount_pct else "🛒 Savatga qo'shish"
-        b.row(InlineKeyboardButton(text=label, callback_data=f"cart_inc:{product.id}"))
+    count_label = f"🛒 {qty_in_cart} ta" if qty_in_cart > 0 else "0️⃣  ta"
+    b.row(
+        InlineKeyboardButton(text="➖", callback_data=f"cart_dec:{product.id}"),
+        InlineKeyboardButton(text=count_label, callback_data=f"cart_info:{product.id}"),
+        InlineKeyboardButton(text="➕", callback_data=f"cart_inc:{product.id}"),
+    )
     b.row(InlineKeyboardButton(text="◀️ Orqaga", callback_data=f"cat:{product.category_id}"))
     return b.as_markup()
 
