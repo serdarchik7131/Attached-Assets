@@ -11,6 +11,7 @@ from checkout import router as checkout_router
 from admin import router as admin_router
 from excel_hub import router as excel_router
 from promotions import router as promotions_router
+from search import router as search_router
 
 
 def register_all_handlers(dp):
@@ -20,3 +21,5 @@ def register_all_handlers(dp):
     dp.include_router(admin_router)
     dp.include_router(excel_router)
     dp.include_router(promotions_router)
+    # search oxirgi ro'yxatdan o'tishi kerak — boshqa handlerlar ushlamagan matni tutadi
+    dp.include_router(search_router)
