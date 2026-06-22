@@ -1,11 +1,12 @@
 """
 ERP Bot — asosiy ishga tushirish fayli.
-Polling (local/Replit) va Webhook (Hugging Face Spaces) rejimlarini qo'llab-quvvatlaydi.
+Polling (local/Replit) va Webhook rejimlarini qo'llab-quvvatlaydi.
 """
 import asyncio
 import logging
 import os
 
+import aiohttp
 from aiohttp import web
 from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
@@ -24,6 +25,20 @@ logger = logging.getLogger(__name__)
 WEBHOOK_PATH = "/webhook"
 WEBHOOK_URL = os.getenv("WEBHOOK_URL", "").rstrip("/")
 PORT = int(os.getenv("PORT", "7860"))
+
+
+async def _keep_alive() -> None:
+    """Har 5 daqiqada o'z health endpointiga ping — foydalanuvchiga ko'rinmaydi."""
+    ping_url = f"{WEBHOOK_URL}/healthz" if WEBHOOK_URL else f"http://localhost:{PORT}/healthz"
+    await asyncio.sleep(60)  # Birinchi ping 1 daqiqadan keyin
+    while True:
+        try:
+            async with aiohttp.ClientSession() as session:
+                async with session.get(ping_url, timeout=aiohttp.ClientTimeout(total=10)):
+                    pass
+        except Exception:
+            pass  # Xato bo'lsa ham jim davom etsin
+        await asyncio.sleep(300)  # 5 daqiqa
 
 
 async def main() -> None:
@@ -61,7 +76,7 @@ async def main() -> None:
     logger.info(f"Bot ishga tushdi. Adminlar: {config.ADMIN_IDS}")
 
     if WEBHOOK_URL:
-        # ── Webhook rejimi (Hugging Face Spaces, Railway, Render...) ──
+        # ── Webhook rejimi ──
         full_webhook_url = f"{WEBHOOK_URL}{WEBHOOK_PATH}"
         logger.info(f"Webhook rejimi: {full_webhook_url}")
 
@@ -85,11 +100,13 @@ async def main() -> None:
         await site.start()
         logger.info(f"Webhook server port {PORT} da ishlamoqda")
 
-        # Dastur ishlashda davom etsin
+        # Keep-alive background task — jim ishlaydi
+        asyncio.create_task(_keep_alive())
+
         await asyncio.Event().wait()
 
     else:
-        # ── Polling rejimi (Replit, local) ──
+        # ── Polling rejimi ──
         logger.info(f"Polling rejimi, health server port {PORT}")
 
         async def healthz(request):
@@ -101,6 +118,9 @@ async def main() -> None:
         runner = web.AppRunner(health_app)
         await runner.setup()
         await web.TCPSite(runner, "0.0.0.0", PORT).start()
+
+        # Keep-alive background task — jim ishlaydi
+        asyncio.create_task(_keep_alive())
 
         await bot.delete_webhook(drop_pending_updates=True)
         try:
