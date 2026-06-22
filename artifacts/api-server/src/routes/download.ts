@@ -1,6 +1,7 @@
 import { Router, type IRouter } from "express";
 import path from "path";
 import fs from "fs";
+import http from "http";
 
 const router: IRouter = Router();
 
@@ -83,6 +84,27 @@ from pythonanywhere_wsgi import application</pre>
   </script>
 </body>
 </html>`);
+});
+
+// Telegram → API server → Python bot (port 7860) proxy
+router.post("/webhook", (req, res) => {
+  const body = JSON.stringify(req.body);
+  const options: http.RequestOptions = {
+    hostname: "localhost",
+    port: 7860,
+    path: "/webhook",
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "Content-Length": Buffer.byteLength(body),
+    },
+  };
+  const proxyReq = http.request(options, (proxyRes) => {
+    res.status(proxyRes.statusCode ?? 200).end();
+  });
+  proxyReq.on("error", () => res.status(200).end());
+  proxyReq.write(body);
+  proxyReq.end();
 });
 
 export default router;
