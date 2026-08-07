@@ -104,6 +104,7 @@ def kb_order_status(status: OrderStatus) -> str:
 def kb_admin_panel() -> ReplyKeyboardMarkup:
     b = ReplyKeyboardBuilder()
     b.row(KeyboardButton(text="📦 Mahsulotlar"), KeyboardButton(text="📂 Kategoriyalar"))
+    b.row(KeyboardButton(text="💲 Narxlarni o'zgartirish"), KeyboardButton(text="📊 Hisobotlar"))
     b.row(KeyboardButton(text="🏭 Sklad"), KeyboardButton(text="💰 Kassa"))
     b.row(KeyboardButton(text="🎁 Aksiyalar"), KeyboardButton(text="📏 O'lchov turlari"))
     b.row(KeyboardButton(text="📊 Excel Import"), KeyboardButton(text="🏆 G'olib sozlama"))
@@ -133,6 +134,14 @@ def kb_admin_stock_menu() -> InlineKeyboardMarkup:
     b.button(text="📤 Spisat (Chiqim)",   callback_data="admin_stock_writeoff")
     b.button(text="📋 To'liq ro'yxat",    callback_data="admin_stock_list")
     b.adjust(2)
+    return b.as_markup()
+
+
+def kb_admin_reports() -> InlineKeyboardMarkup:
+    b = InlineKeyboardBuilder()
+    b.button(text="📅 Bugungi hisobot", callback_data="report:today")
+    b.button(text="📈 Umumiy hisobot", callback_data="report:all")
+    b.adjust(1)
     return b.as_markup()
 
 def kb_admin_units_menu() -> InlineKeyboardMarkup:

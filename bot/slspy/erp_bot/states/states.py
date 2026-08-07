@@ -25,6 +25,11 @@ class AdminEditProductStates(StatesGroup):
     enter_value = State()
 
 
+class AdminPriceStates(StatesGroup):
+    choose_product = State()
+    enter_price = State()
+
+
 class AdminStockIncomeStates(StatesGroup):
     choose_product = State()
     enter_quantity = State()

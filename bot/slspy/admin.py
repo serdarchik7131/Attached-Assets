@@ -16,6 +16,7 @@ from erp_bot.keyboards.keyboards import (
     kb_admin_order,
     kb_admin_panel,
     kb_admin_products_menu,
+    kb_admin_reports,
     kb_admin_stock_menu,
     kb_admin_units_menu,
     kb_cancel,
@@ -31,6 +32,7 @@ from erp_bot.states.states import (
     AdminAddCategoryStates,
     AdminAddProductStates,
     AdminEditProductStates,
+    AdminPriceStates,
     AdminStockIncomeStates,
     AdminStockWriteoffStates,
     AdminWinnerSettingStates,
@@ -47,6 +49,10 @@ def callback_data_is(value: str):
 
 def callback_data_startswith(prefix: str):
     return lambda call: isinstance(getattr(call, "data", None), str) and call.data.startswith(prefix)
+
+
+def _money(value: float) -> str:
+    return f"{value:,.0f}".replace(",", " ") + " so'm"
 
 
 # ─── Admin filter ───────────────────────────────
@@ -368,6 +374,68 @@ async def admin_edit_save(message: Message, state: FSMContext, session):
     await message.answer("✅ Mahsulot yangilandi!", reply_markup=kb_admin_panel())
 
 
+# ── Narxlarni tezkor o'zgartirish ─────────────────
+@router.message(F.text == "💲 Narxlarni o'zgartirish")
+async def admin_price_start(message: Message, state: FSMContext, session):
+    repo = ProductRepo(session)
+    products = await repo.get_all_active()
+    if not products:
+        await message.answer("Mahsulotlar yo'q.", reply_markup=kb_admin_panel())
+        return
+    await message.answer(
+        "💲 <b>Narxni o'zgartirish</b>\n\n"
+        "Narxi o'zgartiriladigan mahsulotni tanlang:",
+        reply_markup=kb_select_product(list(products)),
+    )
+    await state.set_state(AdminPriceStates.choose_product)
+
+
+@router.callback_query(AdminPriceStates.choose_product, callback_data_startswith("sel_prod:"))
+async def admin_price_choose_product(call: CallbackQuery, state: FSMContext, session):
+    product_id = int(call.data.split(":")[1])
+    repo = ProductRepo(session)
+    product = await repo.get_by_id(product_id)
+    if not product:
+        await call.answer("Mahsulot topilmadi", show_alert=True)
+        return
+    await state.update_data(product_id=product_id)
+    await call.message.answer(
+        f"💲 <b>{product.name}</b>\n"
+        f"Hozirgi narx: <b>{_money(product.price)}</b>\n\n"
+        "Yangi narxni kiriting (faqat raqam):",
+        reply_markup=kb_cancel(),
+    )
+    await state.set_state(AdminPriceStates.enter_price)
+    await call.answer()
+
+
+@router.message(AdminPriceStates.enter_price)
+async def admin_price_save(message: Message, state: FSMContext, session):
+    try:
+        price = float(message.text.replace(",", ".").replace(" ", ""))
+        if price < 0:
+            raise ValueError
+    except (ValueError, AttributeError):
+        await message.answer("⚠️ 0 yoki undan katta narx kiriting. Masalan: 25000")
+        return
+
+    data = await state.get_data()
+    repo = ProductRepo(session)
+    product = await repo.update_fields(data["product_id"], price=price)
+    if not product:
+        await state.clear()
+        await message.answer("⚠️ Mahsulot topilmadi.", reply_markup=kb_admin_panel())
+        return
+
+    await state.clear()
+    await message.answer(
+        f"✅ Narx yangilandi!\n\n"
+        f"📦 Mahsulot: <b>{product.name}</b>\n"
+        f"💲 Yangi narx: <b>{_money(product.price)}</b>",
+        reply_markup=kb_admin_panel(),
+    )
+
+
 # ── Mahsulot o'chirish ──────────────────────────
 @router.callback_query(callback_data_is("admin_del_product"))
 async def admin_del_product_start(call: CallbackQuery, session):
@@ -626,8 +694,83 @@ async def admin_del_unit_confirm(call: CallbackQuery, session):
 
 
 # ═══════════════════════════════════════════════
-# KASSA
+# HISOBOTLAR VA KASSA
 # ═══════════════════════════════════════════════
+@router.message(F.text == "📊 Hisobotlar")
+async def admin_reports(message: Message):
+    await message.answer(
+        "📊 <b>Hisobotlar</b>\n\n"
+        "Kerakli hisobot turini tanlang:",
+        reply_markup=kb_admin_reports(),
+    )
+
+
+def _build_report(orders, title: str) -> str:
+    completed = [
+        order for order in orders
+        if order.status in {OrderStatus.ACCEPTED, OrderStatus.DELIVERED}
+    ]
+    accepted = sum(order.status == OrderStatus.ACCEPTED for order in orders)
+    delivered = sum(order.status == OrderStatus.DELIVERED for order in orders)
+    pending = sum(order.status == OrderStatus.PENDING for order in orders)
+    cancelled = sum(order.status == OrderStatus.CANCELLED for order in orders)
+    revenue = sum(order.total_amount for order in completed)
+
+    product_sales: dict[str, int] = {}
+    for order in completed:
+        for item in order.items:
+            if item.unit_price > 0:
+                product_sales[item.product_name] = (
+                    product_sales.get(item.product_name, 0) + item.quantity
+                )
+    top_products = sorted(
+        product_sales.items(), key=lambda item: item[1], reverse=True
+    )[:5]
+
+    text = (
+        f"📊 <b>{title}</b>\n\n"
+        f"📦 Jami zakazlar: <b>{len(orders)} ta</b>\n"
+        f"✅ Qabul qilingan: <b>{accepted} ta</b>\n"
+        f"🚀 Yetkazilgan: <b>{delivered} ta</b>\n"
+        f"⏳ Kutilayotgan: <b>{pending} ta</b>\n"
+        f"❌ Bekor qilingan: <b>{cancelled} ta</b>\n\n"
+        f"💵 Tushum: <b>{_money(revenue)}</b>\n"
+    )
+    if top_products:
+        text += "\n🏆 <b>Eng ko'p sotilgan mahsulotlar:</b>\n"
+        text += "\n".join(
+            f"{index}. {name} — <b>{quantity} ta</b>"
+            for index, (name, quantity) in enumerate(top_products, 1)
+        )
+    else:
+        text += "\n📭 Hozircha yakunlangan savdolar yo'q."
+    return text
+
+
+@router.callback_query(callback_data_is("report:today"))
+async def admin_report_today(call: CallbackQuery, session):
+    from datetime import date
+    from erp_bot.database.repository import STORE
+
+    today = date.today()
+    orders = [
+        order for order in STORE.orders.values()
+        if order.created_at.date() == today
+    ]
+    await call.message.answer(_build_report(orders, "Bugungi hisobot"))
+    await call.answer()
+
+
+@router.callback_query(callback_data_is("report:all"))
+async def admin_report_all(call: CallbackQuery, session):
+    from erp_bot.database.repository import STORE
+
+    await call.message.answer(
+        _build_report(list(STORE.orders.values()), "Umumiy hisobot")
+    )
+    await call.answer()
+
+
 @router.message(F.text == "💰 Kassa")
 async def admin_kassa(message: Message, session):
     repo = OrderRepo(session)
