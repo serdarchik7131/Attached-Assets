@@ -1,6 +1,8 @@
 """
 Admin panel handlerlari.
 """
+from difflib import SequenceMatcher
+
 from aiogram import F, Router
 from aiogram.filters import Filter
 from aiogram.fsm.context import FSMContext
@@ -384,8 +386,44 @@ async def admin_price_start(message: Message, state: FSMContext, session):
         return
     await message.answer(
         "💲 <b>Narxni o'zgartirish</b>\n\n"
-        "Narxi o'zgartiriladigan mahsulotni tanlang:",
-        reply_markup=kb_select_product(list(products)),
+        "Mahsulot nomini yozing.\n"
+        "Bot aniq yoki o'xshash mahsulotlarni chiqarib beradi:",
+        reply_markup=kb_cancel(),
+    )
+    await state.set_state(AdminPriceStates.enter_name)
+
+
+@router.message(AdminPriceStates.enter_name)
+async def admin_price_search(message: Message, state: FSMContext, session):
+    search_text = (message.text or "").strip().casefold()
+    if not search_text:
+        await message.answer("⚠️ Mahsulot nomini yozing:")
+        return
+
+    repo = ProductRepo(session)
+    products = await repo.get_all_active()
+    ranked_products = []
+    for product in products:
+        product_name = product.name.casefold()
+        if search_text in product_name:
+            score = 1.0
+        else:
+            score = SequenceMatcher(None, search_text, product_name).ratio()
+        if score >= 0.25:
+            ranked_products.append((score, product))
+
+    ranked_products.sort(key=lambda item: item[0], reverse=True)
+    matches = [product for _, product in ranked_products[:10]]
+    if not matches:
+        await message.answer(
+            "❌ Bunday yoki o'xshash mahsulot topilmadi.\n"
+            "Boshqa nom yozib ko'ring:"
+        )
+        return
+
+    await message.answer(
+        "🔎 Topilgan mahsulotlardan birini tanlang:",
+        reply_markup=kb_select_product(matches),
     )
     await state.set_state(AdminPriceStates.choose_product)
 

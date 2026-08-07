@@ -26,6 +26,7 @@ class AdminEditProductStates(StatesGroup):
 
 
 class AdminPriceStates(StatesGroup):
+    enter_name = State()
     choose_product = State()
     enter_price = State()
 
