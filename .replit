@@ -66,5 +66,5 @@ externalPort = 3000
 [userenv]
 
 [userenv.shared]
-ADMIN_IDS = "8314487258"
+ADMIN_IDS = "8314487258, 828305669, 7230016421"
 MIN_ORDER_TOTAL = "0"
